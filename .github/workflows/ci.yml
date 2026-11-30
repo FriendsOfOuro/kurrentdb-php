@@ -1,0 +1,48 @@
+name: CI Pipeline
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        php_version: ['8.4', '8.5']
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v7
+
+    - name: Setup PHP
+      uses: shivammathur/setup-php@v2
+      with:
+        php-version: ${{ matrix.php_version }}
+
+    - name: Validate composer.json and composer.lock
+      run: composer validate --strict
+
+    - name: Install dependencies
+      run: composer install --no-interaction --prefer-dist
+
+  auto-merge:
+    name: 'Auto-merge composer update'
+    # Only for runs dispatched by the Composer Update workflow on its PR branch
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/chore/composer-update'
+    needs: [build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+    - name: Rebase and merge the pull request
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: gh pr merge "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --rebase --match-head-commit "$GITHUB_SHA"
